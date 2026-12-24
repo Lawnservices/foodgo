@@ -1,0 +1,607 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FoodGo Galaxy</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #050817;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+}
+
+#panel {
+    position: absolute;
+    top: 15px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.dato {
+    background: rgba(15, 25, 55, .85);
+    border: 1px solid #244d87;
+    padding: 12px 20px;
+    border-radius: 14px;
+    box-shadow: 0 0 15px #087bff33;
+    font-size: 14px;
+}
+
+.dato span {
+    color: #39d9ff;
+    font-weight: bold;
+    font-size: 19px;
+    margin-left: 5px;
+}
+
+#pantalla {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 5, 20, .78);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+}
+
+#tarjeta {
+    width: min(90%, 430px);
+    text-align: center;
+    padding: 40px 25px;
+    border-radius: 25px;
+    background: linear-gradient(145deg, #101d3b, #080d20);
+    border: 1px solid #247dff;
+    box-shadow: 0 0 50px #087bff44;
+}
+
+#tarjeta h1 {
+    font-size: clamp(35px, 8vw, 52px);
+    color: #36d9ff;
+    text-shadow: 0 0 20px #008cff;
+    margin-bottom: 15px;
+}
+
+#tarjeta p {
+    color: #bdcce8;
+    line-height: 1.7;
+    margin-bottom: 25px;
+}
+
+button {
+    border: none;
+    padding: 15px 35px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #087bff, #00d5ff);
+    color: white;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 25px #008cff66;
+}
+
+button:hover {
+    transform: scale(1.05);
+}
+
+#controles {
+    position: absolute;
+    bottom: 20px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 25px;
+    z-index: 6;
+    pointer-events: none;
+}
+
+#controles button {
+    pointer-events: auto;
+    width: 65px;
+    height: 60px;
+    padding: 0;
+    font-size: 25px;
+    border: 1px solid #49cfff;
+    background: #102b50cc;
+    touch-action: none;
+}
+
+#disparar {
+    width: 85px !important;
+    background: linear-gradient(135deg, #ff345c, #ff7900) !important;
+}
+
+@media (min-width: 800px) {
+    #controles {
+        display: none;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="panel">
+    <div class="dato">PUNTOS <span id="puntos">0</span></div>
+    <div class="dato">VIDAS <span id="vidas">❤️❤️❤️</span></div>
+    <div class="dato">RÉCORD <span id="record">0</span></div>
+</div>
+
+<canvas id="juego"></canvas>
+
+<div id="pantalla">
+    <div id="tarjeta">
+        <h1>FOODGO</h1>
+        <h2>GALAXY ATTACK</h2>
+        <br>
+        <p>
+            ¡Defiende la galaxia!<br>
+            Destruye los avioncitos enemigos
+            antes de que lleguen a tu nave.
+            <br><br>
+            ← → Mover nave<br>
+            ESPACIO Disparar
+        </p>
+        <button id="iniciar">COMENZAR JUEGO</button>
+    </div>
+</div>
+
+<div id="controles">
+    <button id="izquierda">◀</button>
+    <button id="disparar">🔥</button>
+    <button id="derecha">▶</button>
+</div>
+
+<script>
+const canvas = document.getElementById("juego");
+const ctx = canvas.getContext("2d");
+
+let ancho, alto;
+
+function ajustar() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    ancho = window.innerWidth;
+    alto = window.innerHeight;
+
+    canvas.width = ancho * dpr;
+    canvas.height = alto * dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener("resize", ajustar);
+ajustar();
+
+// VARIABLES DEL JUEGO
+
+let nave;
+let balas = [];
+let enemigos = [];
+let estrellas = [];
+
+let puntos = 0;
+let vidas = 3;
+let record = Number(localStorage.getItem("foodgoRecord")) || 0;
+
+let jugando = false;
+let ultimoTiempo = 0;
+let ultimoDisparo = 0;
+let ultimoEnemigo = 0;
+let teclas = {};
+
+let movimiento = 0;
+let disparoTactil = false;
+
+document.getElementById("record").textContent = record;
+
+// ESTRELLAS DEL ESPACIO
+
+function crearEstrellas() {
+    estrellas = [];
+
+    for (let i = 0; i < 100; i++) {
+        estrellas.push({
+            x: Math.random() * ancho,
+            y: Math.random() * alto,
+            tamaño: Math.random() * 2 + 0.5,
+            velocidad: Math.random() * 1.5 + 0.3
+        });
+    }
+}
+
+crearEstrellas();
+
+// DIBUJAR ESTRELLAS
+
+function dibujarEstrellas() {
+    estrellas.forEach(e => {
+        ctx.fillStyle = "white";
+        ctx.globalAlpha = Math.random() * 0.5 + 0.5;
+
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.tamaño, 0, Math.PI * 2);
+        ctx.fill();
+
+        e.y += e.velocidad;
+
+        if (e.y > alto) {
+            e.y = 0;
+            e.x = Math.random() * ancho;
+        }
+    });
+
+    ctx.globalAlpha = 1;
+}
+
+// CREAR NAVE
+
+function crearNave() {
+    nave = {
+        x: ancho / 2,
+        y: alto - 100,
+        velocidad: 7,
+        tamaño: 22
+    };
+}
+
+// DIBUJAR NAVE
+
+function dibujarNave() {
+    ctx.save();
+
+    ctx.shadowBlur = 25;
+    ctx.shadowColor = "#00d9ff";
+
+    ctx.fillStyle = "#00d9ff";
+
+    ctx.beginPath();
+    ctx.moveTo(nave.x, nave.y - 25);
+    ctx.lineTo(nave.x - 22, nave.y + 22);
+    ctx.lineTo(nave.x, nave.y + 12);
+    ctx.lineTo(nave.x + 22, nave.y + 22);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(nave.x, nave.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fuego del motor
+    ctx.fillStyle = "#ff8c00";
+    ctx.beginPath();
+    ctx.moveTo(nave.x - 8, nave.y + 17);
+    ctx.lineTo(nave.x, nave.y + 38 + Math.random() * 10);
+    ctx.lineTo(nave.x + 8, nave.y + 17);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// DISPARAR
+
+function disparar() {
+    const ahora = performance.now();
+
+    if (ahora - ultimoDisparo < 230) return;
+
+    ultimoDisparo = ahora;
+
+    balas.push({
+        x: nave.x,
+        y: nave.y - 25,
+        velocidad: 10
+    });
+}
+
+// DIBUJAR BALAS
+
+function dibujarBalas() {
+    balas.forEach((b, i) => {
+        b.y -= b.velocidad;
+
+        ctx.save();
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#00ffff";
+        ctx.fillStyle = "#00ffff";
+
+        ctx.fillRect(b.x - 3, b.y, 6, 18);
+        ctx.restore();
+
+        if (b.y < -20) {
+            balas.splice(i, 1);
+        }
+    });
+}
+
+// CREAR ENEMIGOS
+
+function crearEnemigo() {
+    enemigos.push({
+        x: Math.random() * (ancho - 70) + 35,
+        y: -40,
+        velocidad: Math.random() * 1.5 + 1.5,
+        tamaño: 20
+    });
+}
+
+// DIBUJAR AVIONCITOS
+
+function dibujarEnemigos() {
+    enemigos.forEach((e, i) => {
+        e.y += e.velocidad;
+
+        ctx.save();
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = "#ff235a";
+        ctx.fillStyle = "#ff315e";
+
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y + 22);
+        ctx.lineTo(e.x - 23, e.y - 15);
+        ctx.lineTo(e.x - 8, e.y - 10);
+        ctx.lineTo(e.x, e.y - 25);
+        ctx.lineTo(e.x + 8, e.y - 10);
+        ctx.lineTo(e.x + 23, e.y - 15);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#ffd5df";
+        ctx.fillRect(e.x - 3, e.y - 5, 6, 12);
+
+        ctx.restore();
+
+        // Si el enemigo llega al fondo
+        if (e.y > alto + 30) {
+            enemigos.splice(i, 1);
+            perderVida();
+        }
+    });
+}
+
+// COLISIONES
+
+function detectarColisiones() {
+    balas.forEach((b, bi) => {
+        enemigos.forEach((e, ei) => {
+
+            const distancia = Math.hypot(
+                b.x - e.x,
+                b.y - e.y
+            );
+
+            if (distancia < 27) {
+
+                // Explosión
+                crearExplosion(e.x, e.y);
+
+                balas.splice(bi, 1);
+                enemigos.splice(ei, 1);
+
+                puntos += 10;
+
+                document.getElementById("puntos")
+                    .textContent = puntos;
+            }
+        });
+    });
+}
+
+// EXPLOSIONES
+
+let explosiones = [];
+
+function crearExplosion(x, y) {
+    for (let i = 0; i < 12; i++) {
+        explosiones.push({
+            x: x,
+            y: y,
+            dx: (Math.random() - 0.5) * 7,
+            dy: (Math.random() - 0.5) * 7,
+            vida: 25
+        });
+    }
+}
+
+function dibujarExplosiones() {
+    explosiones.forEach((p, i) => {
+        p.x += p.dx;
+        p.y += p.dy;
+        p.vida--;
+
+        ctx.globalAlpha = p.vida / 25;
+        ctx.fillStyle = "#ffb52e";
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (p.vida <= 0) {
+            explosiones.splice(i, 1);
+        }
+    });
+
+    ctx.globalAlpha = 1;
+}
+
+// PERDER VIDA
+
+function perderVida() {
+    vidas--;
+
+    document.getElementById("vidas").textContent =
+        "❤️".repeat(Math.max(vidas, 0));
+
+    if (vidas <= 0) {
+        terminarJuego();
+    }
+}
+
+// MOVIMIENTO
+
+function moverNave() {
+    if (teclas.ArrowLeft || teclas.a || movimiento === -1) {
+        nave.x -= nave.velocidad;
+    }
+
+    if (teclas.ArrowRight || teclas.d || movimiento === 1) {
+        nave.x += nave.velocidad;
+    }
+
+    nave.x = Math.max(25, Math.min(ancho - 25, nave.x));
+
+    if (teclas.Space || disparoTactil) {
+        disparar();
+    }
+}
+
+// BUCLE PRINCIPAL
+
+function animar(tiempo = 0) {
+    if (!jugando) return;
+
+    const delta = Math.min((tiempo - ultimoTiempo) / 16.67 || 1, 2);
+    ultimoTiempo = tiempo;
+
+    ctx.clearRect(0, 0, ancho, alto);
+
+    dibujarEstrellas();
+
+    moverNave();
+
+    // Crear enemigos progresivamente
+    if (tiempo - ultimoEnemigo > 2000) {
+        crearEnemigo();
+        ultimoEnemigo = tiempo;
+    }
+
+    // Actualizar elementos
+    dibujarBalas();
+    dibujarEnemigos();
+    detectarColisiones();
+    dibujarExplosiones();
+    dibujarNave();
+
+    requestAnimationFrame(animar);
+}
+
+// COMENZAR
+
+function comenzarJuego() {
+    puntos = 0;
+    vidas = 3;
+
+    balas = [];
+    enemigos = [];
+    explosiones = [];
+
+    document.getElementById("puntos").textContent = 0;
+    document.getElementById("vidas").textContent = "❤️❤️❤️";
+
+    crearNave();
+    crearEstrellas();
+
+    jugando = true;
+
+    document.getElementById("pantalla").style.display = "none";
+
+    ultimoTiempo = performance.now();
+    ultimoEnemigo = ultimoTiempo;
+
+    requestAnimationFrame(animar);
+}
+
+// TERMINAR
+
+function terminarJuego() {
+    jugando = false;
+
+    if (puntos > record) {
+        record = puntos;
+
+        localStorage.setItem("foodgoRecord", record);
+
+        document.getElementById("record").textContent = record;
+    }
+
+    document.querySelector("#tarjeta h1").textContent =
+        "GAME OVER";
+
+    document.querySelector("#tarjeta h2").textContent =
+        "PUNTUACIÓN: " + puntos;
+
+    document.querySelector("#tarjeta p").innerHTML =
+        "¡La galaxia necesita un nuevo héroe!<br>" +
+        "Tu récord es: " + record;
+
+    document.getElementById("iniciar").textContent =
+        "VOLVER A JUGAR";
+
+    document.getElementById("pantalla").style.display = "flex";
+}
+
+// TECLADO
+
+window.addEventListener("keydown", e => {
+    if (["ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+        e.preventDefault();
+    }
+
+    teclas[e.code] = true;
+    teclas[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener("keyup", e => {
+    teclas[e.code] = false;
+    teclas[e.key.toLowerCase()] = false;
+});
+
+// CONTROLES DEL TELEFONO
+
+function controlBoton(id, accion) {
+    const boton = document.getElementById(id);
+
+    boton.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        accion(true);
+    });
+
+    ["pointerup", "pointerleave", "pointercancel"].forEach(evento => {
+        boton.addEventListener(evento, () => accion(false));
+    });
+}
+
+controlBoton("izquierda", v => movimiento = v ? -1 : 0);
+controlBoton("derecha", v => movimiento = v ? 1 : 0);
+controlBoton("disparar", v => disparoTactil = v);
+
+// BOTÓN INICIAR
+
+document.getElementById("iniciar")
+    .addEventListener("click", comenzarJuego);
+
+</script>
+
+</body>
+</html>
