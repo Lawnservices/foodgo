@@ -137,6 +137,31 @@ button:hover {
         display: none;
     }
 }
+
+/* Evitar selección de texto en el juego */
+html, body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Evitar menús de selección sobre el juego */
+canvas,
+button,
+.game,
+#game {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Evitar gestos del navegador sobre el área de juego */
+canvas {
+    touch-action: none;
+}
+
 </style>
 </head>
 
